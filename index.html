@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chaque phrase se compose de trois parties</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff9f3;color:#302016;font:17px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:20px auto;background:#fff;border:3px solid #f4a87e;border-radius:26px;padding:clamp(14px,4vw,36px)}
+header{display:flex;align-items:center;gap:12px}
+header span{flex:none;background:#ffd8bf;border-radius:42% 54%;padding:4px 14px;font:bold 26px Georgia,serif}
+h1{font:bold italic clamp(23px,4vw,34px)/1.15 Georgia,serif;margin:0}
+p{margin:12px 0}
+#bank,#slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+button{font:inherit;color:inherit;cursor:pointer;min-height:44px}
+button:focus-visible{outline:3px solid #236482;outline-offset:3px}
+.card{background:#fff1d2;border:1px solid #bd9f73;border-radius:14px 10px 15px 9px;padding:8px;font-weight:650;box-shadow:0 2px 2px #58391120}
+.card:disabled{background:#f4f1eb;border-color:#ddd4cb;color:#736c64;box-shadow:none;cursor:default}
+section{margin-top:22px;border-top:2px solid #f6d5bd;padding-top:14px}
+.slot{border:2px dashed #bb906c;background:#fff9f3;border-radius:12px;padding:8px}
+.slot.filled{border-style:solid;background:#ffe5cb}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.action{background:#fff;border:1px solid #8a6652;border-radius:10px;padding:6px 13px}
+#check{background:#783b24;color:white;border-color:#783b24}
+#check:disabled{opacity:.55;cursor:default}
+#feedback{min-height:1.45em;font-weight:650}
+#done{padding-left:1.8rem}
+#done li{padding:5px 0;border-bottom:1px solid #eadbd0}
+@media(max-width:620px){main{margin:8px}#bank{grid-template-columns:repeat(2,minmax(0,1fr))}button{font-size:.92em}}
+</style>
+<main>
+<header><span aria-hidden="true">4</span><h1>Chaque phrase se compose de trois parties</h1></header>
+<p>Choisis trois étiquettes dans l’ordre pour former une phrase du texte, puis vérifie-la.</p>
+<div id="bank" aria-label="Étiquettes à choisir"></div>
+<section aria-label="Phrase en cours">
+<div id="slots"></div>
+<div class="actions">
+<button type="button" class="action" id="check">Vérifier</button>
+<button type="button" class="action" id="clear">Effacer la phrase</button>
+<button type="button" class="action" id="restart">Recommencer</button>
+</div>
+<p id="feedback" role="status"></p>
+</section>
+<section aria-labelledby="progress"><strong id="progress"></strong><ol id="done"></ol></section>
+</main>
+<script>
+const phrases = [
+  ["Ce matin,", "j’ai dérapé", "sur ma planche à roulettes."],
+  ["Alexandre n’a rien trouvé", "dans son paquet", "de flocons d’avoine."],
+  ["La semaine prochaine,", "Alexandre va partir", "en Australie."],
+  ["À l’école,", "Alexandre a dessiné", "un château invisible."],
+  ["Après l’école,", "maman a emmené tout le monde", "chez le dentiste."],
+  ["Au dîner,", "on a mangé", "une soupe aux tomates."],
+  ["Des journées comme ça", "arrivent même", "en Australie."]
+];
+const cards = phrases.flat();
+const order = [8,4,11,16,9,0,15,10,13,2,3,18,6,14,1,17,12,20,5,7,19];
+const get = id => document.getElementById(id);
+const selected = [];
+const used = new Set();
+const solved = new Set();
+const button = (label, className) => {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = className;
+  element.textContent = label;
+  return element;
+};
+const tiles = new Map(order.map(id => {
+  const tile = button(cards[id], 'card');
+  tile.onclick = () => {
+    if (selected.length === 3 || used.has(id) || selected.includes(id)) return;
+    selected.push(id);
+    render('');
+    const next = order[order.indexOf(id)+1];
+    if (selected.length === 3) get('check').focus();
+    else if (next !== undefined && !tiles.get(next).disabled) tiles.get(next).focus();
+    else tiles.get(order.find(candidate => !tiles.get(candidate).disabled))?.focus();
+  };
+  get('bank').append(tile);
+  return [id,tile];
+}));
+const slots = [0,1,2].map(index => {
+  const slot = button('', 'slot');
+  slot.onclick = () => {
+    const [id] = selected.splice(index,1);
+    render('');
+    tiles.get(id)?.focus();
+  };
+  get('slots').append(slot);
+  return slot;
+});
+function render(message) {
+  for (const [id,tile] of tiles) tile.disabled = used.has(id) || selected.includes(id) || selected.length === 3;
+  slots.forEach((slot,index) => {
+    const filled = index < selected.length;
+    slot.textContent = filled ? cards[selected[index]] : 'Partie ' + (index+1);
+    slot.classList.toggle('filled',filled);
+    slot.disabled = !filled;
+    slot.setAttribute('aria-label', filled ? 'Retirer : ' + slot.textContent : slot.textContent);
+  });
+  get('check').disabled = selected.length !== 3;
+  get('clear').disabled = !selected.length;
+  get('progress').textContent = solved.size + ' / 7 phrases trouvées';
+  get('feedback').textContent = message;
+}
+function focusBank() {
+  tiles.get(order.find(id => !tiles.get(id).disabled))?.focus();
+}
+get('check').onclick = () => {
+  if (selected.length !== 3) return;
+  const match = phrases.findIndex((parts,index) =>
+    !solved.has(index) && parts.every((part,position) => part === cards[selected[position]])
+  );
+  if (match < 0) {
+    render('Cette phrase ne correspond pas au texte. Touche une partie pour la modifier.');
+    slots[0].focus();
+    return;
+  }
+  selected.forEach(id => used.add(id));
+  selected.length = 0;
+  solved.add(match);
+  const line = document.createElement('li');
+  line.textContent = phrases[match].join(' ');
+  get('done').append(line);
+  render(solved.size === 7 ? 'Bravo, tu as retrouvé les sept phrases !' : 'Bien joué !');
+  if (solved.size === 7) get('restart').focus();
+  else focusBank();
+};
+get('clear').onclick = () => {
+  selected.length = 0;
+  render('');
+  focusBank();
+};
+get('restart').onclick = () => {
+  selected.length = 0;
+  used.clear();
+  solved.clear();
+  get('done').replaceChildren();
+  render('Nouvelle partie.');
+  focusBank();
+};
+render('');
+</script>
+</html>
